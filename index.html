@@ -49,12 +49,14 @@
   .note { font-size: 12px; color: #888; margin-top: 10px; line-height: 1.5; }
   .lock { text-align: center; padding: 40px 0; }
   .loading { text-align:center; padding: 20px; color:#888; font-size:13px; }
+  .banner { background:#fde8e8; color:#a33; padding:10px; border-radius:8px; font-size:13px; margin-bottom:12px; display:none; }
 </style>
 </head>
 <body>
 <div class="container">
   <h1>仁川藥局 同事互評系統</h1>
   <div class="sub">每月互評，員工只能填寫，無法看到其他人填的內容</div>
+  <div class="banner" id="loadBanner">系統載入失敗，請重新整理頁面或聯絡店長</div>
 
   <div class="tabs">
     <div class="tab active" id="tabFill" onclick="showTab('fill')">員工填寫</div>
@@ -116,14 +118,12 @@
   </div>
 </div>
 
-<!-- Firebase SDK -->
-<script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import {
-  getFirestore, collection, doc, setDoc, getDocs, query, where
-} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+<!-- Firebase Compat SDK (一般 script，避免 module 載入問題) -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 
-const firebaseConfig = {
+<script>
+var firebaseConfig = {
   apiKey: "AIzaSyDpoqBgTYGN_4IrMHfmREmU4PHsKNwmeLs",
   authDomain: "renchuan-pharmacy.firebaseapp.com",
   projectId: "renchuan-pharmacy",
@@ -132,78 +132,89 @@ const firebaseConfig = {
   appId: "1:822549353975:web:0ac7baf59477bc55cecaf2"
 };
 
-const app = initializeApp(firebaseConfig);
-const db = getFirestore(app);
+var db = null;
+try {
+  firebase.initializeApp(firebaseConfig);
+  db = firebase.firestore();
+} catch (e) {
+  console.error("Firebase init failed:", e);
+  document.getElementById('loadBanner').style.display = 'block';
+}
 
-const NAMES = ["黃至元","邱美瑞","黃旻萱","馮宥葳"];
-const ADMIN_PASSWORD = "1958";
+var NAMES = ["黃至元","邱美瑞","黃旻萱","馮宥葳"];
+var ADMIN_PASSWORD = "1958";
 
-window.showTab = function(which) {
+function showTab(which) {
   document.getElementById('tabFill').classList.toggle('active', which==='fill');
   document.getElementById('tabAdmin').classList.toggle('active', which==='admin');
   document.getElementById('fillView').style.display = which==='fill' ? 'block':'none';
   document.getElementById('adminView').style.display = which==='admin' ? 'block':'none';
 }
 
-window.renderRateeBlocks = function() {
-  const rater = document.getElementById('raterSelect').value;
-  const container = document.getElementById('rateeBlocks');
+function renderRateeBlocks() {
+  var rater = document.getElementById('raterSelect').value;
+  var container = document.getElementById('rateeBlocks');
   container.innerHTML = '';
   if (!rater) return;
-  const others = NAMES.filter(n => n !== rater);
-  others.forEach(ratee => {
-    const block = document.createElement('div');
+  var others = NAMES.filter(function(n){ return n !== rater; });
+  others.forEach(function(ratee) {
+    var block = document.createElement('div');
     block.className = 'card ratee-block';
-    block.innerHTML = `
-      <div class="ratee-name">評分對象：${ratee}</div>
-      <label>貢獻度 <span class="scoreval" id="val_${ratee}_c">80</span></label>
-      <input type="range" min="0" max="100" value="80" id="score_${ratee}_c" oninput="document.getElementById('val_${ratee}_c').textContent=this.value">
-      <label>做藥率 <span class="scoreval" id="val_${ratee}_m">80</span></label>
-      <input type="range" min="0" max="100" value="80" id="score_${ratee}_m" oninput="document.getElementById('val_${ratee}_m').textContent=this.value">
-      <label>專業加級 <span class="scoreval" id="val_${ratee}_p">80</span></label>
-      <input type="range" min="0" max="100" value="80" id="score_${ratee}_p" oninput="document.getElementById('val_${ratee}_p').textContent=this.value">
-      <label>意見/具體事件（可空白）</label>
-      <textarea id="comment_${ratee}" rows="2" placeholder="例如：這個月主動接了誰不想做的雜事..."></textarea>
-    `;
+    block.innerHTML =
+      '<div class="ratee-name">評分對象：' + ratee + '</div>' +
+      '<label>貢獻度 <span class="scoreval" id="val_' + ratee + '_c">80</span></label>' +
+      '<input type="range" min="0" max="100" value="80" id="score_' + ratee + '_c" oninput="document.getElementById(\'val_' + ratee + '_c\').textContent=this.value">' +
+      '<label>做藥率 <span class="scoreval" id="val_' + ratee + '_m">80</span></label>' +
+      '<input type="range" min="0" max="100" value="80" id="score_' + ratee + '_m" oninput="document.getElementById(\'val_' + ratee + '_m\').textContent=this.value">' +
+      '<label>專業加級 <span class="scoreval" id="val_' + ratee + '_p">80</span></label>' +
+      '<input type="range" min="0" max="100" value="80" id="score_' + ratee + '_p" oninput="document.getElementById(\'val_' + ratee + '_p\').textContent=this.value">' +
+      '<label>意見/具體事件（可空白）</label>' +
+      '<textarea id="comment_' + ratee + '" rows="2" placeholder="例如：這個月主動接了誰不想做的雜事..."></textarea>';
     container.appendChild(block);
   });
 }
 
-window.submitReviews = async function() {
-  const month = document.getElementById('monthInput').value.trim();
-  const rater = document.getElementById('raterSelect').value;
-  const msgEl = document.getElementById('submitMsg');
-  const btn = document.getElementById('submitBtn');
+function submitReviews() {
+  var month = document.getElementById('monthInput').value.trim();
+  var rater = document.getElementById('raterSelect').value;
+  var msgEl = document.getElementById('submitMsg');
+  var btn = document.getElementById('submitBtn');
   if (!month || !rater) {
     msgEl.innerHTML = '<div class="msg err">請填月份並選擇你自己的姓名</div>';
     return;
   }
-  const others = NAMES.filter(n => n !== rater);
+  if (!db) {
+    msgEl.innerHTML = '<div class="msg err">資料庫連線失敗，請聯絡店長</div>';
+    return;
+  }
+  var others = NAMES.filter(function(n){ return n !== rater; });
   btn.disabled = true;
   btn.textContent = '送出中...';
-  try {
-    for (const ratee of others) {
-      const c = Number(document.getElementById(`score_${ratee}_c`).value);
-      const m = Number(document.getElementById(`score_${ratee}_m`).value);
-      const p = Number(document.getElementById(`score_${ratee}_p`).value);
-      const comment = document.getElementById(`comment_${ratee}`).value;
-      const docId = `${month}_${rater}_${ratee}`;
-      await setDoc(doc(db, "reviews", docId), {
-        month, rater, ratee, c, m, p, comment, ts: Date.now()
-      });
-    }
+
+  var promises = others.map(function(ratee) {
+    var c = Number(document.getElementById('score_' + ratee + '_c').value);
+    var m = Number(document.getElementById('score_' + ratee + '_m').value);
+    var p = Number(document.getElementById('score_' + ratee + '_p').value);
+    var comment = document.getElementById('comment_' + ratee).value;
+    var docId = month + '_' + rater + '_' + ratee;
+    return db.collection('reviews').doc(docId).set({
+      month: month, rater: rater, ratee: ratee, c: c, m: m, p: p, comment: comment, ts: Date.now()
+    });
+  });
+
+  Promise.all(promises).then(function() {
     msgEl.innerHTML = '<div class="msg ok">送出成功，謝謝填寫！</div>';
-  } catch (e) {
-    msgEl.innerHTML = '<div class="msg err">送出失敗，請稍後再試或聯絡店長</div>';
+  }).catch(function(e) {
+    msgEl.innerHTML = '<div class="msg err">送出失敗：' + e.message + '</div>';
     console.error(e);
-  } finally {
+  }).finally(function() {
     btn.disabled = false;
     btn.textContent = '送出評分';
-  }
+  });
 }
 
-window.checkPass = function() {
-  const pass = document.getElementById('adminPass').value;
+function checkPass() {
+  var pass = document.getElementById('adminPass').value;
   if (pass === ADMIN_PASSWORD) {
     document.getElementById('lockCard').style.display = 'none';
     document.getElementById('adminContent').style.display = 'block';
@@ -214,10 +225,48 @@ window.checkPass = function() {
   }
 }
 
-window.loadAdminData = async function() {
-  const month = document.getElementById('adminMonth').value.trim();
+function loadAdminData() {
+  var month = document.getElementById('adminMonth').value.trim();
   if (!month) return;
-  const loading = document.getElementById('adminLoading');
+  if (!db) return;
+  var loading = document.getElementById('adminLoading');
   loading.style.display = 'block';
-  try {
-    const q = query(collection(db, "reviews"),
+  db.collection('reviews').where('month', '==', month).get().then(function(snap) {
+    var records = [];
+    snap.forEach(function(d){ records.push(d.data()); });
+    renderDetailTable(records);
+    renderSummaryTable(records);
+  }).catch(function(e) {
+    console.error(e);
+  }).finally(function() {
+    loading.style.display = 'none';
+  });
+}
+
+function renderDetailTable(records) {
+  var tbody = document.querySelector('#detailTable tbody');
+  tbody.innerHTML = '';
+  records.forEach(function(r) {
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + r.rater + '</td><td>' + r.ratee + '</td><td>' + r.c + '</td><td>' + r.m + '</td><td>' + r.p + '</td><td style="text-align:left">' + (r.comment||'') + '</td>';
+    tbody.appendChild(tr);
+  });
+}
+
+function renderSummaryTable(records) {
+  var tbody = document.querySelector('#summaryTable tbody');
+  tbody.innerHTML = '';
+  NAMES.forEach(function(name) {
+    var recs = records.filter(function(r){ return r.ratee === name; });
+    var n = recs.length;
+    function avg(key) {
+      return n ? (recs.reduce(function(s,r){ return s+r[key]; }, 0) / n).toFixed(1) : '—';
+    }
+    var tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + name + '</td><td>' + avg('c') + '</td><td>' + avg('m') + '</td><td>' + avg('p') + '</td><td>' + n + '</td>';
+    tbody.appendChild(tr);
+  });
+}
+</script>
+</body>
+</html>
