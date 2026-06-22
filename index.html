@@ -47,6 +47,7 @@
   th, td { border: 1px solid #ddd; padding: 6px; text-align: center; }
   th { background: #2f6f6e; color: white; }
   .note { font-size: 12px; color: #888; margin-top: 10px; line-height: 1.5; }
+  .criteria { font-size: 11px; color: #999; margin: -2px 0 4px; line-height: 1.4; }
   .lock { text-align: center; padding: 40px 0; }
   .loading { text-align:center; padding: 20px; color:#888; font-size:13px; }
   .banner { background:#fde8e8; color:#a33; padding:10px; border-radius:8px; font-size:13px; margin-bottom:12px; display:none; }
@@ -163,10 +164,13 @@ function renderRateeBlocks() {
     block.innerHTML =
       '<div class="ratee-name">評分對象：' + ratee + '</div>' +
       '<label>貢獻度 <span class="scoreval" id="val_' + ratee + '_c">80</span></label>' +
+      '<div class="criteria">主動補位、協助同事、承擔雜事、團隊配合度</div>' +
       '<input type="range" min="0" max="100" value="80" id="score_' + ratee + '_c" oninput="document.getElementById(\'val_' + ratee + '_c\').textContent=this.value">' +
       '<label>做藥率 <span class="scoreval" id="val_' + ratee + '_m">80</span></label>' +
+      '<div class="criteria">調劑速度與準確度、承擔工作量、處理特殊處方的能力</div>' +
       '<input type="range" min="0" max="100" value="80" id="score_' + ratee + '_m" oninput="document.getElementById(\'val_' + ratee + '_m\').textContent=this.value">' +
       '<label>專業加級 <span class="scoreval" id="val_' + ratee + '_p">80</span></label>' +
+      '<div class="criteria">用藥諮詢專業度、藥品衛教知識、持續學習新知</div>' +
       '<input type="range" min="0" max="100" value="80" id="score_' + ratee + '_p" oninput="document.getElementById(\'val_' + ratee + '_p\').textContent=this.value">' +
       '<label>意見/具體事件（可空白）</label>' +
       '<textarea id="comment_' + ratee + '" rows="2" placeholder="例如：這個月主動接了誰不想做的雜事..."></textarea>';
