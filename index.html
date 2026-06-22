@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>仁川藥局 同事互評系統</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: #f4f6f5;
+    margin: 0;
+    padding: 16px;
+    color: #1f2d2c;
+  }
+  .container { max-width: 480px; margin: 0 auto; }
+  h1 { font-size: 18px; color: #2f6f6e; margin-bottom: 4px; }
+  .sub { font-size: 13px; color: #777; margin-bottom: 16px; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+  .tab {
+    flex: 1; padding: 10px; text-align: center; border-radius: 8px;
+    background: #e4e9e8; cursor: pointer; font-size: 14px; font-weight: 600;
+  }
+  .tab.active { background: #2f6f6e; color: white; }
+  .card {
+    background: white; border-radius: 12px; padding: 16px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 12px;
+  }
+  label { display:block; font-size: 13px; font-weight: 600; margin: 10px 0 4px; }
+  select, input[type=text], textarea {
+    width: 100%; padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px;
+  }
+  input[type=range] { width: 100%; }
+  .scoreval { font-weight: 700; color: #2f6f6e; float: right; }
+  button {
+    width: 100%; padding: 12px; background: #2f6f6e; color: white; border: none;
+    border-radius: 8px; font-size: 15px; font-weight: 600; margin-top: 12px; cursor: pointer;
+  }
+  button.secondary { background: #999; }
+  button:disabled { background: #bbb; cursor: not-allowed; }
+  .ratee-block { border-top: 1px solid #eee; padding-top: 10px; margin-top: 10px; }
+  .ratee-name { font-size: 15px; font-weight: 700; color: #1f2d2c; }
+  .msg { font-size: 13px; padding: 10px; border-radius: 8px; margin-top: 10px; }
+  .msg.ok { background: #e3f4e1; color: #2a6e2a; }
+  .msg.err { background: #fde8e8; color: #a33; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px;}
+  th, td { border: 1px solid #ddd; padding: 6px; text-align: center; }
+  th { background: #2f6f6e; color: white; }
+  .note { font-size: 12px; color: #888; margin-top: 10px; line-height: 1.5; }
+  .lock { text-align: center; padding: 40px 0; }
+  .loading { text-align:center; padding: 20px; color:#888; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>仁川藥局 同事互評系統</h1>
+  <div class="sub">每月互評，員工只能填寫，無法看到其他人填的內容</div>
+
+  <div class="tabs">
+    <div class="tab active" id="tabFill" onclick="showTab('fill')">員工填寫</div>
+    <div class="tab" id="tabAdmin" onclick="showTab('admin')">店長後台</div>
+  </div>
+
+  <div id="fillView">
+    <div class="card">
+      <label>月份</label>
+      <input type="text" id="monthInput" placeholder="例如 2026-06">
+
+      <label>你是誰？</label>
+      <select id="raterSelect" onchange="renderRateeBlocks()">
+        <option value="">請選擇</option>
+        <option>黃至元</option>
+        <option>邱美瑞</option>
+        <option>黃旻萱</option>
+        <option>馮宥葳</option>
+      </select>
+    </div>
+
+    <div id="rateeBlocks"></div>
+
+    <button id="submitBtn" onclick="submitReviews()">送出評分</button>
+    <div id="submitMsg"></div>
+    <div class="note">送出後資料會直接存到後台，只有店長能看到彙總結果，同事之間互相看不到對方填的內容。請評分其他3人，不評自己。</div>
+  </div>
+
+  <div id="adminView" style="display:none">
+    <div class="card lock" id="lockCard">
+      <p style="font-size:14px;">請輸入店長密碼查看後台</p>
+      <input type="text" id="adminPass" placeholder="密碼" style="max-width:200px; margin:0 auto;">
+      <button style="max-width:200px; margin:10px auto 0;" onclick="checkPass()">解鎖</button>
+      <div id="passMsg" style="color:#a33; font-size:13px; margin-top:8px;"></div>
+    </div>
+
+    <div id="adminContent" style="display:none">
+      <div class="card">
+        <label>查看月份</label>
+        <input type="text" id="adminMonth" placeholder="例如 2026-06">
+        <button class="secondary" onclick="loadAdminData()">重新整理</button>
+      </div>
+      <div id="adminLoading" class="loading" style="display:none">讀取中...</div>
+      <div class="card" id="summaryCard">
+        <div style="font-weight:700; margin-bottom:6px;">互評平均分數</div>
+        <table id="summaryTable">
+          <thead><tr><th>姓名</th><th>貢獻度</th><th>做藥率</th><th>專業加級</th><th>已收筆數</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="card" id="detailCard">
+        <div style="font-weight:700; margin-bottom:6px;">原始填寫紀錄（含意見）</div>
+        <table id="detailTable">
+          <thead><tr><th>評分者</th><th>被評分人</th><th>貢獻度</th><th>做藥率</th><th>專業加級</th><th>意見</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getFirestore, collection, doc, setDoc, getDocs, query, where
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyDpoqBgTYGN_4IrMHfmREmU4PHsKNwmeLs",
+  authDomain: "renchuan-pharmacy.firebaseapp.com",
+  projectId: "renchuan-pharmacy",
+  storageBucket: "renchuan-pharmacy.firebasestorage.app",
+  messagingSenderId: "822549353975",
+  appId: "1:822549353975:web:0ac7baf59477bc55cecaf2"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const NAMES = ["黃至元","邱美瑞","黃旻萱","馮宥葳"];
+const ADMIN_PASSWORD = "1958";
+
+window.showTab = function(which) {
+  document.getElementById('tabFill').classList.toggle('active', which==='fill');
+  document.getElementById('tabAdmin').classList.toggle('active', which==='admin');
+  document.getElementById('fillView').style.display = which==='fill' ? 'block':'none';
+  document.getElementById('adminView').style.display = which==='admin' ? 'block':'none';
+}
+
+window.renderRateeBlocks = function() {
+  const rater = document.getElementById('raterSelect').value;
+  const container = document.getElementById('rateeBlocks');
+  container.innerHTML = '';
+  if (!rater) return;
+  const others = NAMES.filter(n => n !== rater);
+  others.forEach(ratee => {
+    const block = document.createElement('div');
+    block.className = 'card ratee-block';
+    block.innerHTML = `
+      <div class="ratee-name">評分對象：${ratee}</div>
+      <label>貢獻度 <span class="scoreval" id="val_${ratee}_c">80</span></label>
+      <input type="range" min="0" max="100" value="80" id="score_${ratee}_c" oninput="document.getElementById('val_${ratee}_c').textContent=this.value">
+      <label>做藥率 <span class="scoreval" id="val_${ratee}_m">80</span></label>
+      <input type="range" min="0" max="100" value="80" id="score_${ratee}_m" oninput="document.getElementById('val_${ratee}_m').textContent=this.value">
+      <label>專業加級 <span class="scoreval" id="val_${ratee}_p">80</span></label>
+      <input type="range" min="0" max="100" value="80" id="score_${ratee}_p" oninput="document.getElementById('val_${ratee}_p').textContent=this.value">
+      <label>意見/具體事件（可空白）</label>
+      <textarea id="comment_${ratee}" rows="2" placeholder="例如：這個月主動接了誰不想做的雜事..."></textarea>
+    `;
+    container.appendChild(block);
+  });
+}
+
+window.submitReviews = async function() {
+  const month = document.getElementById('monthInput').value.trim();
+  const rater = document.getElementById('raterSelect').value;
+  const msgEl = document.getElementById('submitMsg');
+  const btn = document.getElementById('submitBtn');
+  if (!month || !rater) {
+    msgEl.innerHTML = '<div class="msg err">請填月份並選擇你自己的姓名</div>';
+    return;
+  }
+  const others = NAMES.filter(n => n !== rater);
+  btn.disabled = true;
+  btn.textContent = '送出中...';
+  try {
+    for (const ratee of others) {
+      const c = Number(document.getElementById(`score_${ratee}_c`).value);
+      const m = Number(document.getElementById(`score_${ratee}_m`).value);
+      const p = Number(document.getElementById(`score_${ratee}_p`).value);
+      const comment = document.getElementById(`comment_${ratee}`).value;
+      const docId = `${month}_${rater}_${ratee}`;
+      await setDoc(doc(db, "reviews", docId), {
+        month, rater, ratee, c, m, p, comment, ts: Date.now()
+      });
+    }
+    msgEl.innerHTML = '<div class="msg ok">送出成功，謝謝填寫！</div>';
+  } catch (e) {
+    msgEl.innerHTML = '<div class="msg err">送出失敗，請稍後再試或聯絡店長</div>';
+    console.error(e);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '送出評分';
+  }
+}
+
+window.checkPass = function() {
+  const pass = document.getElementById('adminPass').value;
+  if (pass === ADMIN_PASSWORD) {
+    document.getElementById('lockCard').style.display = 'none';
+    document.getElementById('adminContent').style.display = 'block';
+    document.getElementById('adminMonth').value = document.getElementById('monthInput').value || '';
+    loadAdminData();
+  } else {
+    document.getElementById('passMsg').textContent = '密碼錯誤';
+  }
+}
+
+window.loadAdminData = async function() {
+  const month = document.getElementById('adminMonth').value.trim();
+  if (!month) return;
+  const loading = document.getElementById('adminLoading');
+  loading.style.display = 'block';
+  try {
+    const q = query(collection(db, "reviews"),
